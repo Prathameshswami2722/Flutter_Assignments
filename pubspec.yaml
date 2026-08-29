@@ -1,0 +1,6 @@
+name: library_management_system
+description: A modular Dart console application demonstrating OOP, inheritance, loops, functions, and data structures.
+version: 1.0.0
+
+environment:
+  sdk: ^3.0.0
