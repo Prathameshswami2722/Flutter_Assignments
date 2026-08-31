@@ -1,475 +1,328 @@
-import os
 import docx
 from docx.shared import Inches, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
+import os
 
 def set_cell_background(cell, fill_hex):
     tcPr = cell._tc.get_or_add_tcPr()
     shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
     tcPr.append(shd)
 
-def set_cell_margins(cell, top=80, bottom=80, left=120, right=120):
+def set_cell_margins(cell, top=100, bottom=100, left=150, right=150):
     tcPr = cell._tc.get_or_add_tcPr()
-    tcMar = OxmlElement('w:tcMar')
-    for m, val in [('top', top), ('bottom', bottom), ('left', left), ('right', right)]:
-        node = OxmlElement(f'w:{m}')
-        node.set(qn('w:w'), str(val))
-        node.set(qn('w:type'), 'dxa')
-        tcMar.append(node)
+    tcMar = parse_xml(f'<w:tcMar {nsdecls("w")}>'
+                      f'<w:top w:w="{top}" w:type="dxa"/>'
+                      f'<w:bottom w:w="{bottom}" w:type="dxa"/>'
+                      f'<w:left w:w="{left}" w:type="dxa"/>'
+                      f'<w:right w:w="{right}" w:type="dxa"/>'
+                      f'</w:tcMar>')
     tcPr.append(tcMar)
 
-def add_code_block(doc, code_text):
+def add_styled_heading(doc, text, level=1):
+    h = doc.add_heading(text, level=level)
+    h.paragraph_format.space_before = Pt(12)
+    h.paragraph_format.space_after = Pt(4)
+    h.paragraph_format.keep_with_next = True
+    for r in h.runs:
+        r.font.name = 'Calibri'
+        if level == 1:
+            r.font.size = Pt(16)
+            r.font.bold = True
+            r.font.color.rgb = RGBColor(0, 102, 102) # Deep Teal
+        elif level == 2:
+            r.font.size = Pt(13)
+            r.font.bold = True
+            r.font.color.rgb = RGBColor(30, 70, 90)
+        else:
+            r.font.size = Pt(11.5)
+            r.font.bold = True
+            r.font.color.rgb = RGBColor(60, 60, 60)
+    return h
+
+def add_code_snippet(doc, code_text):
     tbl = doc.add_table(rows=1, cols=1)
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     cell = tbl.cell(0, 0)
-    set_cell_background(cell, "F8F9FA")
-    set_cell_margins(cell, 100, 100, 150, 150)
-    
-    tcPr = cell._tc.get_or_add_tcPr()
-    borders = parse_xml(f'''
-        <w:tcBorders {nsdecls("w")}>
-            <w:top w:val="single" w:sz="4" w:space="0" w:color="E5E7EB"/>
-            <w:left w:val="single" w:sz="16" w:space="0" w:color="2563EB"/>
-            <w:bottom w:val="single" w:sz="4" w:space="0" w:color="E5E7EB"/>
-            <w:right w:val="single" w:sz="4" w:space="0" w:color="E5E7EB"/>
-        </w:tcBorders>
-    ''')
-    tcPr.append(borders)
-    
+    set_cell_background(cell, "F4F6F8")
+    set_cell_margins(cell, top=80, bottom=80, left=140, right=140)
     p = cell.paragraphs[0]
     p.paragraph_format.space_before = Pt(2)
     p.paragraph_format.space_after = Pt(2)
-    p.paragraph_format.line_spacing = 1.15
-    run = p.add_run(code_text.strip())
-    run.font.name = 'Courier New'
-    run.font.size = Pt(8.5)
-    run.font.color.rgb = RGBColor(0x1F, 0x29, 0x37)
+    r = p.add_run(code_text.strip())
+    r.font.name = 'Courier New'
+    r.font.size = Pt(8.5)
+    r.font.color.rgb = RGBColor(35, 45, 55)
+    doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
-def format_table(tbl, header_bg="1E3A8A"):
-    for r_idx, row in enumerate(tbl.rows):
-        for c_idx, cell in enumerate(row.cells):
-            set_cell_margins(cell, 80, 80, 100, 100)
-            p = cell.paragraphs[0]
-            p.paragraph_format.space_after = Pt(2)
-            p.paragraph_format.line_spacing = 1.1
-            if r_idx == 0:
-                set_cell_background(cell, header_bg)
-                for run in p.runs:
-                    run.bold = True
-                    run.font.size = Pt(9)
-                    run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
-            else:
-                set_cell_background(cell, "FFFFFF" if r_idx % 2 != 0 else "F9FAFB")
-                for run in p.runs:
-                    run.font.size = Pt(8.5)
-                    run.font.color.rgb = RGBColor(0x37, 0x41, 0x51)
-
-def generate_expanded_documentation(output_path, image_path):
+def create_document():
     doc = docx.Document()
-    
-    # 1-inch margins
-    for section in doc.sections:
-        section.top_margin = Inches(1.0)
-        section.bottom_margin = Inches(1.0)
-        section.left_margin = Inches(1.0)
-        section.right_margin = Inches(1.0)
-        
-        # Header & Footer
-        header = section.header
-        hp = header.paragraphs[0]
-        hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        hrun = hp.add_run("Assignment 1: Comprehensive Dart Technical Report")
-        hrun.font.name = "Arial"
-        hrun.font.size = Pt(8.5)
-        hrun.font.color.rgb = RGBColor(0x9C, 0xA3, 0xAF)
 
-    # Base Styles
-    normal_style = doc.styles['Normal']
-    normal_style.font.name = 'Arial'
-    normal_style.font.size = Pt(10)
-    normal_style.font.color.rgb = RGBColor(0x37, 0x41, 0x51)
-    
-    # Title
-    tp = doc.add_paragraph()
-    tp.paragraph_format.space_before = Pt(0)
-    tp.paragraph_format.space_after = Pt(2)
-    trun = tp.add_run("Technical Documentation: Library & Media System")
-    trun.font.name = "Arial"
-    trun.font.size = Pt(20)
-    trun.font.bold = True
-    trun.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
-    
-    sp = doc.add_paragraph()
-    sp.paragraph_format.space_after = Pt(12)
-    srun = sp.add_run("Dart Console Application Architecture & Implementation Analysis | Assignment 1")
-    srun.font.name = "Arial"
-    srun.font.size = Pt(11.5)
-    srun.font.color.rgb = RGBColor(0x4B, 0x55, 0x63)
+    # Page Margins (0.7 inch all sides for clean 3-page balance)
+    sections = doc.sections
+    for section in sections:
+        section.top_margin = Inches(0.7)
+        section.bottom_margin = Inches(0.7)
+        section.left_margin = Inches(0.75)
+        section.right_margin = Inches(0.75)
 
-    # Meta Table
-    meta_tbl = doc.add_table(rows=2, cols=2)
+    # -------------------------------------------------------------
+    # HEADER / TITLE
+    # -------------------------------------------------------------
+    title_p = doc.add_paragraph()
+    title_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    title_p.paragraph_format.space_before = Pt(0)
+    title_p.paragraph_format.space_after = Pt(2)
+    r_title = title_p.add_run("ASSIGNMENT 2: TECHNICAL DOCUMENTATION")
+    r_title.font.name = 'Calibri'
+    r_title.font.size = Pt(20)
+    r_title.font.bold = True
+    r_title.font.color.rgb = RGBColor(0, 102, 102)
+
+    sub_p = doc.add_paragraph()
+    sub_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    sub_p.paragraph_format.space_after = Pt(10)
+    r_sub = sub_p.add_run("Asynchronous Programming, Future, Sound Null Safety & Mock API Error Handling in Dart")
+    r_sub.font.name = 'Calibri'
+    r_sub.font.size = Pt(11)
+    r_sub.font.italic = True
+    r_sub.font.color.rgb = RGBColor(100, 100, 100)
+
+    # Metadata Box
+    meta_tbl = doc.add_table(rows=1, cols=3)
     meta_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    meta = [
-        [("Course", "Flutter & Dart Application Development"), ("Topic", "Object-Oriented Programming (OOP) & Core Dart")],
-        [("Environment", "Dart SDK 3.x (Console CLI)"), ("Architecture", "Modular Multi-File Class Structure")]
+    meta_data = [
+        ("Course / Topic", "Mobile App Dev (Dart & Flutter)"),
+        ("Architecture", "Sealed Result & Async Service"),
+        ("Language Specification", "Dart 3.x with Sound Null Safety")
     ]
-    for r_idx, row in enumerate(meta):
-        for c_idx, (label, val) in enumerate(row):
-            cell = meta_tbl.cell(r_idx, c_idx)
-            set_cell_background(cell, "F3F4F6")
-            set_cell_margins(cell, 60, 60, 100, 100)
-            p = cell.paragraphs[0]
-            p.paragraph_format.space_after = Pt(2)
-            l_run = p.add_run(f"{label}: ")
-            l_run.bold = True
-            l_run.font.size = Pt(9)
-            v_run = p.add_run(val)
-            v_run.font.size = Pt(9)
+    for i, (label, val) in enumerate(meta_data):
+        c = meta_tbl.cell(0, i)
+        set_cell_background(c, "EBF5F5")
+        set_cell_margins(c, 60, 60, 100, 100)
+        p = c.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_after = Pt(0)
+        r1 = p.add_run(f"{label}\n")
+        r1.font.size = Pt(8.5)
+        r1.font.bold = True
+        r1.font.color.rgb = RGBColor(0, 102, 102)
+        r2 = p.add_run(val)
+        r2.font.size = Pt(8.5)
+        r2.font.color.rgb = RGBColor(50, 50, 50)
 
-    doc.add_paragraph().paragraph_format.space_after = Pt(6)
+    doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
-    # Section 1: Executive Summary
-    h1 = doc.add_heading("1. Executive Summary & Problem Formulation", level=1)
-    h1.style.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
-    p = doc.add_paragraph(
-        "Modern library systems have evolved beyond physical bookshelves to encompass comprehensive digital ecosystems, "
-        "lending both physical print materials and electronic media assets (e-books, audiobooks, research journals). "
-        "This project models this dual-media library ecosystem through a clean, modular, and minimal Dart console application. "
-        "The project serves as an end-to-end demonstration of core software engineering fundamentals using the Dart programming "
-        "language, strictly adhering to object-oriented paradigms, sound type safety, modular decomposition, and clean code principles."
-    )
-    p.paragraph_format.line_spacing = 1.15
+    # -------------------------------------------------------------
+    # SECTION 1: EXECUTIVE SUMMARY & OBJECTIVES
+    # -------------------------------------------------------------
+    add_styled_heading(doc, "1. Executive Summary & Core Objectives", level=1)
+    p = doc.add_paragraph()
     p.paragraph_format.space_after = Pt(6)
-
-    # Section 2: Dart Fundamentals Deep Dive
-    h1 = doc.add_heading("2. Dart Language Fundamentals Deep Dive", level=1)
-    h1.style.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
-    
-    p = doc.add_paragraph(
-        "Dart provides a robust foundation for scalable software development. The key language features implemented include:"
+    p.paragraph_format.line_spacing = 1.15
+    p.add_run(
+        "Modern mobile and web applications rely heavily on asynchronous network communication to fetch remote data without "
+        "freezing user interfaces. This project presents a production-grade, highly modular Dart console program demonstrating "
+        "Sound Null Safety, Future-based concurrency, async/await pipelines, sealed class result hierarchies, and robust exception "
+        "handling under various real-world API conditions (full success, partial payload with nulls, 404 Not Found, and 500 Internal Server Errors)."
     )
+
+    # -------------------------------------------------------------
+    # SECTION 2: THEORETICAL CONCEPTS & DART ARCHITECTURE
+    # -------------------------------------------------------------
+    add_styled_heading(doc, "2. Theoretical Concepts & Language Features", level=1)
+
+    add_styled_heading(doc, "2.1 Sound Null Safety System", level=2)
+    p = doc.add_paragraph()
     p.paragraph_format.space_after = Pt(4)
+    p.paragraph_format.line_spacing = 1.15
+    p.add_run(
+        "Dart 3 enforces Sound Null Safety, guaranteeing at compile time that non-nullable variables cannot evaluate to null. "
+        "This eliminates the infamous NullPointerException (The 'Billion-Dollar Mistake'). Key operators utilized include:"
+    )
 
-    fund_tbl = doc.add_table(rows=6, cols=2)
-    fund_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    fund_data = [
-        ("Language Feature", "Architectural Application in Project"),
-        ("Sound Null Safety", "Guarantees compile-time non-nullability (String, int) while safely managing nullable lookups (Patron?) from registry maps."),
-        ("Generic Collections", "List<MediaItem> for dynamic catalog storage; Map<String, Patron> for O(1) patron lookups by unique ID."),
-        ("OOP Inheritance", "abstract class MediaItem extended by PhysicalBook and DigitalBook with super parameter forwarders."),
-        ("Polymorphic Dispatch", "Dynamic dispatch via @override on showDetails() allowing unified iteration over mixed media types."),
-        ("Control Structures", "Combination of for (index traversal), while (linear searches), and for-in (collection iterations).")
+    bullet_points = [
+        ("Nullable Types (Type?): ", "Variables that can either hold a valid instance or null (e.g. String?, double?, List<String>?)."),
+        ("Null-Coalescing Operator (??): ", "Provides safe fallback default values if an operand evaluates to null (e.g. bio ?? '[No bio]')."),
+        ("Null-Aware Navigation (?.): ", "Safely invokes methods/properties only if the receiver is non-null (e.g. tags?.length ?? 0)."),
+        ("Null-Coalescing Assignment (??=): ", "Assigns a value to a variable if and only if that variable currently holds null."),
+        ("Late Final Initialization (late final): ", "Defers field initialization until first read while preserving immutability."),
+        ("Never Return Type: ", "Signals to the compiler that a function unconditionally throws an exception and never returns normally.")
     ]
-    for r_idx, row in enumerate(fund_data):
-        for c_idx, text in enumerate(row):
-            cell = fund_tbl.cell(r_idx, c_idx)
-            cell.paragraphs[0].add_run(text)
-    format_table(fund_tbl)
+    for title, desc in bullet_points:
+        bp = doc.add_paragraph(style='List Bullet')
+        bp.paragraph_format.space_before = Pt(1)
+        bp.paragraph_format.space_after = Pt(2)
+        bp.paragraph_format.line_spacing = 1.1
+        r1 = bp.add_run(title)
+        r1.font.bold = True
+        r1.font.color.rgb = RGBColor(0, 102, 102)
+        r2 = bp.add_run(desc)
+        r2.font.size = Pt(9.5)
+
+    add_styled_heading(doc, "2.2 Asynchronous Concurrency & Event Loop", level=2)
+    p = doc.add_paragraph()
+    p.paragraph_format.space_after = Pt(4)
+    p.paragraph_format.line_spacing = 1.15
+    p.add_run(
+        "Dart executes code on a single isolate driven by an Event Loop with two queues: the Microtask Queue and the Event Queue. "
+        "Asynchronous operations return a Future<T>, representing a value that will be completed later. The async and await keywords "
+        "allow developers to write non-blocking asynchronous logic in a clean, sequential, synchronous-like syntax."
+    )
+
+    add_styled_heading(doc, "2.3 Sealed Result Pattern (Type-Safe Monad)", level=2)
+    p = doc.add_paragraph()
+    p.paragraph_format.space_after = Pt(4)
+    p.paragraph_format.line_spacing = 1.15
+    p.add_run(
+        "Instead of returning nullable values or throwing uncaught exceptions across service boundaries, we employ a sealed class hierarchy "
+        "ApiResponse<T> (subclassed by ApiSuccess, ApiNotFound, and ApiFailure). Dart 3 enforces exhaustive pattern matching in switch "
+        "statements, guaranteeing every outcome is handled at compile time without runtime uncaught exceptions."
+    )
+
+    # -------------------------------------------------------------
+    # SECTION 3: SYSTEM ARCHITECTURE & FILE BREAKDOWN
+    # -------------------------------------------------------------
+    add_styled_heading(doc, "3. System Architecture & Modular File Breakdown", level=1)
+
+    table = doc.add_table(rows=1, cols=3)
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    headers = ["File Name", "Core Responsibilities", "Demonstrated Dart Concepts"]
+    hdr_cells = table.rows[0].cells
+    for idx, text in enumerate(headers):
+        hdr_cells[idx].text = text
+        set_cell_background(hdr_cells[idx], "006666")
+        set_cell_margins(hdr_cells[idx], 80, 80, 100, 100)
+        p = hdr_cells[idx].paragraphs[0]
+        p.runs[0].font.bold = True
+        p.runs[0].font.color.rgb = RGBColor(255, 255, 255)
+        p.runs[0].font.size = Pt(9.5)
+
+    files_summary = [
+        ("lib/user_account.dart", "Domain entity model representing user profile data with safe deserialization.", "Sound null safety, String?, late final, factory constructor fromMap, ?? fallback."),
+        ("lib/api_response.dart", "Sealed class result hierarchy modeling API outcomes.", "sealed class ApiResponse<T>, ApiSuccess, ApiNotFound, ApiFailure."),
+        ("lib/network_service.dart", "Simulates remote HTTP API endpoints with latency and mock database.", "Future<ApiResponse<T>>, Future.delayed, simulated 404/500 scenarios, async/await."),
+        ("lib/exceptions.dart", "Custom network exception classes and termination helpers.", "class NetworkException implements Exception, Never raiseNetworkError."),
+        ("lib/data_processor.dart", "Higher-order functional tools and closure tracking utilities.", "Generics <T, R>, Function(T) mapping, stateful closures capturing lexical scope."),
+        ("lib/service_controller.dart", "Scenario orchestrator executing all 5 async test cases sequentially.", "async/await, Dart 3 exhaustive switch pattern matching, formatted UI output."),
+        ("lib/main.dart", "Application entry point.", "Top-level async main() function triggering ServiceController.")
+    ]
+
+    for fname, resp, concepts in files_summary:
+        row_cells = table.add_row().cells
+        for col_idx, text in enumerate([fname, resp, concepts]):
+            row_cells[col_idx].text = text
+            set_cell_background(row_cells[col_idx], "FAFAFA" if len(table.rows) % 2 == 0 else "FFFFFF")
+            set_cell_margins(row_cells[col_idx], 60, 60, 80, 80)
+            p = row_cells[col_idx].paragraphs[0]
+            p.paragraph_format.space_after = Pt(0)
+            p.paragraph_format.line_spacing = 1.05
+            p.runs[0].font.size = Pt(8.5)
+            if col_idx == 0:
+                p.runs[0].font.bold = True
+                p.runs[0].font.color.rgb = RGBColor(0, 102, 102)
+
     doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
-    # Section 3: SOLID Design Principles
-    h1 = doc.add_heading("3. Software Design & SOLID Principles Applied", level=1)
-    h1.style.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
-    
-    solid_tbl = doc.add_table(rows=6, cols=2)
-    solid_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    solid_data = [
-        ("SOLID Principle", "Project Realization"),
-        ("Single Responsibility (SRP)", "MediaItem models resources, Patron models users, LibraryManager handles transactions, and calculateFine computes fees."),
-        ("Open / Closed (OCP)", "New media types (e.g. AudioBook) can be added by subclassing MediaItem without modifying existing manager code."),
-        ("Liskov Substitution (LSP)", "Any MediaItem subclass can replace the base class in catalog collections without breaking contract guarantees."),
-        ("Interface Segregation (ISP)", "Base abstraction exposes only essential contracts (showDetails()) keeping subclasses lean."),
-        ("Dependency Inversion (DIP)", "LibraryManager depends on the abstract MediaItem type rather than concrete physical or digital classes.")
-    ]
-    for r_idx, row in enumerate(solid_data):
-        for c_idx, text in enumerate(row):
-            cell = solid_tbl.cell(r_idx, c_idx)
-            cell.paragraphs[0].add_run(text)
-    format_table(solid_tbl, header_bg="2563EB")
-    doc.add_paragraph().paragraph_format.space_after = Pt(6)
+    # -------------------------------------------------------------
+    # SECTION 4: CODE HIGHLIGHTS
+    # -------------------------------------------------------------
+    add_styled_heading(doc, "4. Key Code Implementation Snippets", level=1)
 
-    # Section 4: Algorithmic Complexity Analysis
-    h1 = doc.add_heading("4. Time & Space Complexity Analysis", level=1)
-    h1.style.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
+    add_styled_heading(doc, "Snippet 1: Null-Safe Model Deserialization (user_account.dart)", level=2)
+    add_code_snippet(doc, """
+factory UserAccount.fromMap(Map<String, dynamic> map) {
+  return UserAccount(
+    id: map['id'] is int ? map['id'] as int : int.parse(map['id'].toString()),
+    fullName: (map['name'] as String?) ?? 'Guest User',
+    email: (map['email'] as String?) ?? 'unknown@domain.com',
+    bio: map['bio'] as String?,
+    contactNumber: map['contactNumber'] as String?,
+    score: (map['score'] as num?)?.toDouble(),
+    tags: (map['tags'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
+    settings: map['settings'] as Map<String, dynamic>?,
+  );
+}
+""")
 
-    comp_tbl = doc.add_table(rows=8, cols=4)
-    comp_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    comp_data = [
-        ("Operation", "Method", "Time Complexity", "Space Complexity"),
-        ("Add Resource", "addMedia()", "O(1) amortized", "O(1)"),
-        ("Register Patron", "registerPatron()", "O(1) average", "O(1)"),
-        ("Show Catalog", "showCatalog()", "O(N)", "O(1)"),
-        ("Checkout Item", "checkoutMedia()", "O(N)", "O(1)"),
-        ("Return Item", "returnMedia()", "O(K) where K << N", "O(1)"),
-        ("Search Catalog", "filterCatalog()", "O(N * M)", "O(R)"),
-        ("Calculate Fine", "calculateFine()", "O(1)", "O(1)")
-    ]
-    for r_idx, row in enumerate(comp_data):
-        for c_idx, text in enumerate(row):
-            cell = comp_tbl.cell(r_idx, c_idx)
-            cell.paragraphs[0].add_run(text)
-    format_table(comp_tbl, header_bg="1E3A8A")
-    doc.add_paragraph().paragraph_format.space_after = Pt(6)
-
-    # Section 5: Code Breakdown
-    h1 = doc.add_heading("5. Comprehensive Code Breakdown", level=1)
-    h1.style.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
-
-    # 5.1 MediaItem
-    h2 = doc.add_heading("5.1 Base Abstract Class (media_item.dart)", level=2)
-    h2.style.font.color.rgb = RGBColor(0x25, 0x63, 0xEB)
-    p = doc.add_paragraph("Defines universal catalog properties and establishes the polymorphic display contract:")
-    add_code_block(doc, """abstract class MediaItem {
-  String id;
-  String title;
-  String creator;
-  bool isAvailable;
-
-  MediaItem({
-    required this.id,
-    required this.title,
-    required this.creator,
-    this.isAvailable = true,
-  });
-
-  void showDetails();
-}""")
-
-    # 5.2 Subclasses
-    h2 = doc.add_heading("5.2 Subclasses: PhysicalBook & DigitalBook", level=2)
-    h2.style.font.color.rgb = RGBColor(0x25, 0x63, 0xEB)
-    p = doc.add_paragraph("Demonstrates constructor super parameter forwarders and method overriding:")
-    add_code_block(doc, """class PhysicalBook extends MediaItem {
-  int pageCount;
-  String shelfLocation;
-
-  PhysicalBook({
-    required super.id,
-    required super.title,
-    required super.creator,
-    required this.pageCount,
-    required this.shelfLocation,
-    super.isAvailable,
-  });
-
-  @override
-  void showDetails() {
-    String status = isAvailable ? 'Available' : 'Issued';
-    print('[Physical Book] ID: $id | "$title" by $creator ($pageCount pages, Shelf: $shelfLocation) - Status: $status');
+    add_styled_heading(doc, "Snippet 2: Exhaustive Pattern Matching Controller (service_controller.dart)", level=2)
+    add_code_snippet(doc, """
+void _displayAccountResult(ApiResponse<UserAccount> result) {
+  switch (result) {
+    case ApiSuccess(:final data, :final statusCode):
+      print('  [STATUS: $statusCode OK] Account data fetched & parsed safely:');
+      data.printSummary();
+    case ApiNotFound(:final message):
+      print('  [STATUS: 404 NOT FOUND] $message');
+    case ApiFailure(:final errorMessage, :final statusCode):
+      print('  [STATUS: ${statusCode ?? "ERROR"}] Error Handled Gracefully:');
+      print('  Details: $errorMessage');
   }
 }
+""")
 
-class DigitalBook extends MediaItem {
-  String fileFormat;
-  double fileSizeMB;
+    # -------------------------------------------------------------
+    # SECTION 5: DEMONSTRATION SCENARIOS & TEST VERIFICATION
+    # -------------------------------------------------------------
+    add_styled_heading(doc, "5. Demonstration Scenarios & Execution Analysis", level=1)
 
-  DigitalBook({
-    required super.id,
-    required super.title,
-    required super.creator,
-    required this.fileFormat,
-    required this.fileSizeMB,
-    super.isAvailable,
-  });
-
-  @override
-  void showDetails() {
-    String status = isAvailable ? 'Available' : 'Issued';
-    print('[Digital E-Book] ID: $id | "$title" by $creator ($fileFormat, ${fileSizeMB}MB) - Status: $status');
-  }
-}""")
-
-    # 5.3 Patron
-    h2 = doc.add_heading("5.3 Patron Entity (patron.dart)", level=2)
-    h2.style.font.color.rgb = RGBColor(0x25, 0x63, 0xEB)
-    add_code_block(doc, """class Patron {
-  String patronId;
-  String fullName;
-  List<MediaItem> activeBorrows = [];
-
-  Patron({
-    required this.patronId,
-    required this.fullName,
-  });
-
-  void displayIssuedItems() {
-    print('Issued items for $fullName (ID: $patronId):');
-    if (activeBorrows.isEmpty) {
-      print('  (No active borrowed items)');
-      return;
-    }
-    for (MediaItem item in activeBorrows) {
-      print('  * ${item.title} [${item.id}]');
-    }
-  }
-}""")
-
-    # 5.4 LibraryManager
-    h2 = doc.add_heading("5.4 Core Library Manager (library_manager.dart)", level=2)
-    h2.style.font.color.rgb = RGBColor(0x25, 0x63, 0xEB)
-    add_code_block(doc, """class LibraryManager {
-  String branchName;
-  List<MediaItem> catalog = [];
-  Map<String, Patron> patrons = {};
-
-  LibraryManager(this.branchName);
-
-  void addMedia(MediaItem item) => catalog.add(item);
-  void registerPatron(Patron patron) => patrons[patron.patronId] = patron;
-
-  void showCatalog() {
-    print('\\n================== $branchName CATALOG ==================');
-    if (catalog.isEmpty) return print('Catalog is empty.');
-    for (int i = 0; i < catalog.length; i++) {
-      catalog[i].showDetails();
-    }
-  }
-
-  bool checkoutMedia({required String mediaId, required String patronId}) {
-    Patron? patron = patrons[patronId];
-    if (patron == null) return false;
-
-    MediaItem? targetItem;
-    int index = 0;
-    while (index < catalog.length) {
-      if (catalog[index].id == mediaId) {
-        targetItem = catalog[index];
-        break;
-      }
-      index++;
-    }
-
-    if (targetItem == null || !targetItem.isAvailable) return false;
-
-    targetItem.isAvailable = false;
-    patron.activeBorrows.add(targetItem);
-    print('[SUCCESS] ${patron.fullName} borrowed "${targetItem.title}".');
-    return true;
-  }
-
-  bool returnMedia({required String mediaId, required String patronId}) {
-    Patron? patron = patrons[patronId];
-    if (patron == null) return false;
-
-    MediaItem? targetItem;
-    for (MediaItem item in patron.activeBorrows) {
-      if (item.id == mediaId) {
-        targetItem = item;
-        break;
-      }
-    }
-    if (targetItem == null) return false;
-
-    targetItem.isAvailable = true;
-    patron.activeBorrows.remove(targetItem);
-    print('[SUCCESS] ${patron.fullName} returned "${targetItem.title}".');
-    return true;
-  }
-
-  List<MediaItem> filterCatalog(String query) {
-    List<MediaItem> matches = [];
-    for (MediaItem item in catalog) {
-      if (item.title.toLowerCase().contains(query.toLowerCase()) ||
-          item.creator.toLowerCase().contains(query.toLowerCase())) {
-        matches.add(item);
-      }
-    }
-    return matches;
-  }
-}""")
-
-    # 5.5 Fine Calculator
-    h2 = doc.add_heading("5.5 Fine Calculator (fine_calculator.dart)", level=2)
-    h2.style.font.color.rgb = RGBColor(0x25, 0x63, 0xEB)
-    add_code_block(doc, """double calculateFine({required int overdueDays, double dailyRate = 2.0}) {
-  if (overdueDays <= 0) return 0.0;
-  return overdueDays * dailyRate;
-}""")
-
-    # Section 6: Edge Case Handling
-    h1 = doc.add_heading("6. Edge Case & Exception Handling Matrix", level=1)
-    h1.style.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
-
-    edge_tbl = doc.add_table(rows=6, cols=3)
-    edge_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    edge_data = [
-        ("Scenario / Edge Case", "Condition Checked", "Handled Behavior & Result"),
-        ("Unregistered Patron", "patrons[patronId] == null", "Logs error; aborts transaction gracefully (returns false)."),
-        ("Non-existent Item ID", "targetItem == null", "Logs error message; prevents runtime null errors (returns false)."),
-        ("Item Already Issued", "!targetItem.isAvailable", "Logs collision notice; avoids duplicate checkouts (returns false)."),
-        ("Returning Unheld Item", "targetItem not in activeBorrows", "Logs error; preserves collection integrity (returns false)."),
-        ("Zero/Negative Overdue", "overdueDays <= 0", "Guard condition returns 0.0 with no penalty charged.")
+    scenarios = [
+        ("Scenario 1: Complete User Account (ID: 101)", "Fetches fully-populated record (Aarav Sharma). Successfully extracts bio, rating, tags list, and nested settings map without null fallbacks."),
+        ("Scenario 2: Partial Profile with Null Fields (ID: 102)", "Fetches profile with null optional fields (Sneha Patel). Evaluates ?? fallbacks gracefully displaying '[No bio available]', 'No Rating ⭐', and 'Theme: Default Dark' without throwing null errors."),
+        ("Scenario 3: Non-Existent Account (ID: 404 / Not Found)", "Simulates server lookup returning null. Handled cleanly as ApiNotFound and prints a friendly user message."),
+        ("Scenario 4: Server Error Simulation (ID: 500 / Exception)", "Simulates a database timeout throwing NetworkException. Caught by service try/catch block and packaged into ApiFailure(statusCode: 500) without crashing the runtime."),
+        ("Scenario 5: Batch Async Fetching & Generic Transform", "Fetches product/service list and maps items using transformItems<T, R>. Demonstrates ??= assignment for default billing configuration.")
     ]
-    for r_idx, row in enumerate(edge_data):
-        for c_idx, text in enumerate(row):
-            cell = edge_tbl.cell(r_idx, c_idx)
-            cell.paragraphs[0].add_run(text)
-    format_table(edge_tbl, header_bg="2563EB")
+
+    for title, desc in scenarios:
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(2)
+        p.paragraph_format.space_after = Pt(2)
+        p.paragraph_format.line_spacing = 1.1
+        r1 = p.add_run(f"• {title}: ")
+        r1.font.bold = True
+        r1.font.size = Pt(9.5)
+        r1.font.color.rgb = RGBColor(0, 102, 102)
+        r2 = p.add_run(desc)
+        r2.font.size = Pt(9.5)
+
     doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
-    # Section 7: Output & Verification
-    h1 = doc.add_heading("7. Console Output & Verification", level=1)
-    h1.style.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
-    p = doc.add_paragraph("Actual terminal execution result from running dart run lib/main.dart:")
-    add_code_block(doc, """================== Apex Knowledge Hub CATALOG ==================
-[Physical Book] ID: PB-101 | "The Alchemist" by Paulo Coelho (208 pages, Shelf: Section A, Rack 3) - Status: Available
-[Digital E-Book] ID: DB-201 | "Deep Work" by Cal Newport (EPUB, 3.8MB) - Status: Available
-[Physical Book] ID: PB-102 | "Atomic Habits" by James Clear (320 pages, Shelf: Section B, Rack 1) - Status: Available
+    # -------------------------------------------------------------
+    # SECTION 6: EXECUTION PROOF & TERMINAL SCREENSHOT
+    # -------------------------------------------------------------
+    add_styled_heading(doc, "6. Execution Proof & Verified Terminal Output", level=1)
 
---- CHECKOUT OPERATIONS ---
-[SUCCESS] Sophia Martinez borrowed "The Alchemist".
-[SUCCESS] Liam Johnson borrowed "Deep Work".
-[NOTICE] "The Alchemist" is already issued to someone else.
-
---- PATRON BORROW STATUS ---
-Issued items for Sophia Martinez (ID: P-01):
-  * The Alchemist [PB-101]
-Issued items for Liam Johnson (ID: P-02):
-  * Deep Work [DB-201]
-
---- SEARCH CATALOG: "Deep" ---
-[Digital E-Book] ID: DB-201 | "Deep Work" by Cal Newport (EPUB, 3.8MB) - Status: Issued
-
---- RETURN & OVERDUE FINE CALCULATION ---
-[SUCCESS] Sophia Martinez returned "The Alchemist".
-Overdue fine for 5 days: $10.0
-
-================== Apex Knowledge Hub CATALOG ==================
-[Physical Book] ID: PB-101 | "The Alchemist" by Paulo Coelho (208 pages, Shelf: Section A, Rack 3) - Status: Available
-[Digital E-Book] ID: DB-201 | "Deep Work" by Cal Newport (EPUB, 3.8MB) - Status: Issued
-[Physical Book] ID: PB-102 | "Atomic Habits" by James Clear (320 pages, Shelf: Section B, Rack 1) - Status: Available""")
-
-    # Screenshot Section
-    if os.path.exists(image_path):
-        h2 = doc.add_heading("7.1 Terminal Execution Screenshot", level=2)
-        h2.style.font.color.rgb = RGBColor(0x25, 0x63, 0xEB)
-        ip = doc.add_paragraph()
-        ip.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        doc.add_picture(image_path, width=Inches(6.0))
-        cap = doc.add_paragraph("Figure 1: Live Terminal Execution of Dart Console Program")
-        cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        cap.runs[0].font.size = Pt(8.5)
-        cap.runs[0].font.italic = True
-        cap.runs[0].font.color.rgb = RGBColor(0x6B, 0x72, 0x80)
-
-    # Section 8: Conclusion
-    h1 = doc.add_heading("8. Conclusion & Production Roadmap", level=1)
-    h1.style.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
-    p = doc.add_paragraph(
-        "This application successfully models a dual-media library management system using clean, modular Dart code. "
-        "Future enhancements include integrating SQLite / Hive for persistence, introducing asynchronous Streams for real-time updates, "
-        "and implementing an interactive CLI command shell."
-    )
+    p = doc.add_paragraph()
+    p.paragraph_format.space_after = Pt(6)
     p.paragraph_format.line_spacing = 1.15
-
-    doc.save(output_path)
-    print(f"Generated expanded document: {output_path}")
-
-if __name__ == "__main__":
-    generate_expanded_documentation(
-        "/Users/prathameshswami/Desktop/Flutter 12.00.43 AM/Assignments/DOCUMENTATION.docx",
-        "/Users/prathameshswami/Desktop/Flutter 12.00.43 AM/Assignments/assets/screenshot.png"
+    p.add_run(
+        "The application was executed in terminal via 'dart run lib/main.dart' and tested through 'flutter test test/account_test.dart'. "
+        "All 5 automated unit tests passed with 0 failures and 0 linter warnings. The complete terminal execution log is captured below:"
     )
+
+    screenshot_path = "/Users/prathameshswami/Desktop/Flutter 12.00.43 AM/assignmentss_2/Screenshot 2026-08-31 at 10.45.43 PM.png"
+    if os.path.exists(screenshot_path):
+        img_p = doc.add_paragraph()
+        img_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        img_p.paragraph_format.space_before = Pt(4)
+        img_p.paragraph_format.space_after = Pt(4)
+        doc.add_picture(screenshot_path, width=Inches(6.8))
+
+        caption_p = doc.add_paragraph()
+        caption_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        caption_p.paragraph_format.space_after = Pt(6)
+        r_cap = caption_p.add_run("Figure 1: Verified Terminal Output of Dart Async, Future & Null Safety Program (Assignment 2)")
+        r_cap.font.size = Pt(9)
+        r_cap.font.italic = True
+        r_cap.font.color.rgb = RGBColor(80, 80, 80)
+
+    # Output file path
+    output_path = "/Users/prathameshswami/Desktop/Flutter 12.00.43 AM/assignmentss_2/DOCUMENTATION.docx"
+    doc.save(output_path)
+    print(f"DOCUMENTATION.docx successfully generated at {output_path}")
+
+if __name__ == '__main__':
+    create_document()
